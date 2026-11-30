@@ -3,8 +3,7 @@
 export TESTS="x_oltp_update_index"
 
 EARLY_VERSIONS="mariadb-10.4.34"
-VERSIONS="mariadb-10.5.29"
-#VERSIONS="mariadb-10.5.29 mariadb-10.6.28 mariadb-10.11.20 mariadb-11.4.14 mariadb-11.8.10 mariadb-13.2.1"
+VERSIONS="mariadb-10.5.29 mariadb-10.6.28 mariadb-10.11.20 mariadb-11.4.14 mariadb-11.8.10 mariadb-13.2.1"
 
 #--------------------------------------------------------------
 
@@ -12,7 +11,7 @@ VERSIONS="mariadb-10.5.29"
 export CPU_MASK_MYSQLD="-m 1 -N 1"
 export CPU_MASK_SYSBENCH="--all"
 export NCPU=20
-export RT_LOG_HOME=${HOME}/regressiontest/log/MDEV-39272-1socket
+export RT_LOG_HOME=${HOME}/regressiontest/log/MDEV-39272/1socket
 
 for v in ${EARLY_VERSIONS}
 do
@@ -25,18 +24,18 @@ do
     #does not compile with openssl
     export SSL=bundled
 
-    run_community_git.sh --tag ${v} --branch none --commit ${v} --force
+    run_community_git.sh --tag ${v} --branch release --commit ${v} --force
 
     unset MYSQL MYSQLD MYSQLADMIN MYSQLD_SAFE MYSQL_INSTALL_DB SSL
 done
 
 for v in ${VERSIONS}
 do
-    run_community_git.sh --tag ${v} --branch none --commit ${v} --force
+    run_community_git.sh --tag ${v} --branch release --commit ${v} --force
 done
 
 ( cd ${RT_LOG_HOME}
-  comparison_plot.sh --tag --host cheetah02 --plot comparison-1socket.pdf *.regressiontest.*
+  comparison_plot.sh --tag --host cheetah02 --plot ../comparison-1socket.pdf *.regressiontest.*
 )
 
 exit 0
@@ -47,7 +46,7 @@ exit 0
 export CPU_MASK_MYSQLD="--all"
 export CPU_MASK_SYSBENCH="--all"
 export NCPU=40
-export RT_LOG_HOME=${HOME}/regressiontest/log/MDEV-39272-2socket
+export RT_LOG_HOME=${HOME}/regressiontest/log/MDEV-39272/2socket
 
 for v in ${EARLY_VERSIONS}
 do
@@ -60,17 +59,17 @@ do
     #does not compile with openssl
     export SSL=bundled
 
-    run_community_git.sh --tag ${v} --branch none --commit ${v} --force
+    run_community_git.sh --tag ${v} --branch release --commit ${v} --force
 
     unset MYSQL MYSQLD MYSQLADMIN MYSQLD_SAFE MYSQL_INSTALL_DB SSL
 done
 
 for v in ${VERSIONS}
 do
-    run_community_git.sh --tag ${v} --branch none --commit ${v} --force
+    run_community_git.sh --tag ${v} --branch release --commit ${v} --force
 done
 
 ( cd ${RT_LOG_HOME}
-  comparison_plot.sh --tag --host cheetah02 --plot comparison-2socket.pdf *.regressiontest.*
+  comparison_plot.sh --tag --host cheetah02 --plot ../comparison-2socket.pdf *.regressiontest.*
 )
 
