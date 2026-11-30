@@ -13,7 +13,8 @@ export LUA_PREPARE=rt_read_write.lua
 export LUA_ARGS_PREPARE=""
 export LUA_RUN=oltp_update_index.lua
 export LUA_ARGS_RUN="--rand-type=uniform --histogram"
-export THREADS=$(thread_range $(($(n_cpu) / 2)) $(($(n_cpu) * 4)))
+#export THREADS=$(thread_range $(($(n_cpu) / 2)) $(($(n_cpu) * 8)))
+export THREADS=$(thread_range 5 $(($(n_cpu) * 8)))
 export RUNTIME=180
 export REPORT=2
 

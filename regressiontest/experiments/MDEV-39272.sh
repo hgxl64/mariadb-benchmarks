@@ -10,7 +10,7 @@ VERSIONS="mariadb-10.5.29"
 
 #one NUMA node
 export CPU_MASK_MYSQLD="-m 1 -N 1"
-export CPU_MASK_SYSBENCH="-m 0 -N 0"
+export CPU_MASK_SYSBENCH="--all"
 export NCPU=20
 export RT_LOG_HOME=${HOME}/regressiontest/log/MDEV-39272-1socket
 
@@ -34,6 +34,10 @@ for v in ${VERSIONS}
 do
     run_community_git.sh --tag ${v} --branch none --commit ${v} --force
 done
+
+( cd ${RT_LOG_HOME}
+  comparison_plot.sh --tag --host cheetah02 --plot comparison-1socket.pdf *.regressiontest.*
+)
 
 exit 0
 
@@ -66,4 +70,7 @@ do
     run_community_git.sh --tag ${v} --branch none --commit ${v} --force
 done
 
+( cd ${RT_LOG_HOME}
+  comparison_plot.sh --tag --host cheetah02 --plot comparison-2socket.pdf *.regressiontest.*
+)
 
