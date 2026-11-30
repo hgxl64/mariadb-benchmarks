@@ -35,10 +35,8 @@ do
 done
 
 ( cd ${RT_LOG_HOME}
-  comparison_plot.sh --tag --host cheetah02 --plot ../comparison-1socket.pdf *.regressiontest.*
+  comparison_plot.sh --tag --host "cheetah02, 1 socket" --plot ../comparison-1socket.pdf *.regressiontest.*
 )
-
-exit 0
 
 #--------------------------------------------------------------
 
@@ -70,6 +68,6 @@ do
 done
 
 ( cd ${RT_LOG_HOME}
-  comparison_plot.sh --tag --host cheetah02 --plot ../comparison-2socket.pdf *.regressiontest.*
+  comparison_plot.sh --tag --host "cheetah02, 2 sockets" --plot ../comparison-2socket.pdf *.regressiontest.*
 )
 
