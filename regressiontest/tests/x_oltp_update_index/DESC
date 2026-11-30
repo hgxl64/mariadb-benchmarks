@@ -1,0 +1,2 @@
+sysbench OLTP update indexed (for MDEV-39272)
+8 InnoDB tables with 10 mio rows each, autocommit
