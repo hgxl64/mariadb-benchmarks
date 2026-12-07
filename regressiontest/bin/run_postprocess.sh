@@ -16,6 +16,15 @@ do
     then
         info $(date --utc "+%F %T postprocessing test $t")
         create_plots_for_test $t 2>&1
+    else
+        for SUBTEST in point_select search update
+        do
+            if [[ -d ${LOGDIRECTORY}/${t}.${SUBTEST} ]]
+            then
+                info $(date --utc "+%F %T postprocessing test ${t}.${SUBTEST}")
+                create_plots_for_test ${t}.${SUBTEST} 2>&1
+            fi
+        done
     fi
 done
 

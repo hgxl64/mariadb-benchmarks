@@ -1,8 +1,8 @@
-#!/usr/bin/env sysbench
 -- ============================================================================
--- Benchmark: JSON CRUD operations for MariaDB vs. MySQL
--- Compatible with sysbench 1.0+
+-- Common code for JSON benchmarks.
 -- ============================================================================
+
+-- $Id$
 
 if sysbench.cmdline.command == nil then
    error("Command is required. Supported commands: prepare, run, cleanup, help")
@@ -12,18 +12,23 @@ end
 -- Command-line options
 -- ----------------------------------------------------------------------------
 sysbench.cmdline.options = {
-   tables = {"Number of tables", 1},
-   table_size = {"Number of rows per table", 10000},
-   json_doc_size = {"Approximate JSON payload size: 'small' (~500B), 'medium' (~4KB), 'large' (~16KB)", "small"},
-   use_virtual_index = {"Create a virtual generated column with B-Tree index", false},
-   point_selects = {"Number of JSON point selects per transaction", 10},
-   search_selects = {"Number of unindexed JSON search queries per transaction", 1},
-   updates = {"Number of JSON field updates (JSON_SET) per transaction", 1},
+   tables =
+      {"Number of tables", 1},
+   table_size =
+      {"Number of rows per table", 10000},
+   json_doc_size =
+      {"Approximate JSON payload size: 'small' (~500B), 'medium' (~4KB), 'large' (~16KB)", "medium"},
+   use_virtual_index =
+      {"Create a virtual generated column with B-Tree index", false},
+   batch_size =
+      {"number of statements per transaction", 10},
 }
 
 -- ----------------------------------------------------------------------------
 -- JSON Payload Generator
 -- ----------------------------------------------------------------------------
+local status_list = {"ACTIVE", "PENDING", "SUSPENDED", "CLOSED"}
+
 local function generate_json_doc(id, size_category)
    local padding = ""
    if size_category == "medium" then
@@ -36,7 +41,6 @@ local function generate_json_doc(id, size_category)
       padding = "short_text_payload"
    end
 
-   local status_list = {"ACTIVE", "PENDING", "SUSPENDED", "CLOSED"}
    local status = status_list[(id % 4) + 1]
    local score = (id * 17) % 1000
 
@@ -121,64 +125,6 @@ function thread_init()
 end
 
 function thread_done()
-   for t = 1, sysbench.opt.tables do
-      stmt_point_select[t]:close()
-      stmt_update_field[t]:close()
-      stmt_insert[t]:close()
-   end
    con:disconnect()
 end
 
--- ----------------------------------------------------------------------------
--- Benchmark Event Loop (Transaction)
--- ----------------------------------------------------------------------------
-function event()
-   local t = sysbench.rand.uniform(1, sysbench.opt.tables)
-   local table_name = string.format("sbtest_json%d", t)
-
-   con:query("BEGIN")
-
-   -- A. Point selects (measuring JSON path extraction performance)
-   for i = 1, sysbench.opt.point_selects do
-      local row_id = sysbench.rand.default(1, sysbench.opt.table_size)
-      con:query(string.format([[
-         SELECT JSON_UNQUOTE(JSON_EXTRACT(doc, '$.profile.name')),
-                JSON_EXTRACT(doc, '$.profile.score')
-         FROM %s WHERE id = ?
-      ]], table_name, row_id))
-   end
-
-   -- B. Unindexed search scan or Indexed search (measuring filter efficiency)
-   for i = 1, sysbench.opt.search_selects do
-      if sysbench.opt.use_virtual_index then
-         -- Indexed virtual column scan
-         local status_pool = {"ACTIVE", "PENDING", "SUSPENDED", "CLOSED"}
-         local st = status_pool[sysbench.rand.uniform(1, 4)]
-         con:query(string.format([[
-            SELECT id, v_status FROM %s WHERE v_status = '%s' LIMIT 20
-         ]], table_name, st))
-      else
-         -- Unindexed full-scan search via JSON_CONTAINS
-         local target_tag = string.format('"tag_%d"', sysbench.rand.uniform(1, 10))
-         con:query(string.format([[
-            SELECT id FROM %s
-            WHERE JSON_CONTAINS(doc, '%s', '$.tags') = 1
-            LIMIT 20
-         ]], table_name, target_tag))
-      end
-   end
-
-   -- C. Field Updates (measuring binary in-place update vs LOB rewrite)
-   for i = 1, sysbench.opt.updates do
-      local row_id = sysbench.rand.default(1, sysbench.opt.table_size)
-      local new_score = sysbench.rand.uniform(1, 1000)
-      local new_status = (new_score % 2 == 0) and "ACTIVE" or "CLOSED"
-      con:query(string.format([[
-         UPDATE %s
-         SET doc = JSON_SET(doc, '$.profile.score', %d, '$.profile.status', %s)
-         WHERE id = %d
-      ]], table_name, new_score, new_status, row_id))
-   end
-
-   con:query("COMMIT")
-end
