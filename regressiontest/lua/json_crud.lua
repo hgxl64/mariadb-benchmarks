@@ -4,24 +4,25 @@
 -- Compatible with sysbench 1.0+
 -- ============================================================================
 
--- local ffi = require("ffi")
+if sysbench.cmdline.command == nil then
+   error("Command is required. Supported commands: prepare, run, cleanup, help")
+end
 
 -- ----------------------------------------------------------------------------
 -- Command-line options
 -- ----------------------------------------------------------------------------
 sysbench.cmdline.options = {
-   table_size = {"Number of rows per table", 100000},
    tables = {"Number of tables", 1},
+   table_size = {"Number of rows per table", 10000},
    json_doc_size = {"Approximate JSON payload size: 'small' (~500B), 'medium' (~4KB), 'large' (~16KB)", "small"},
    use_virtual_index = {"Create a virtual generated column with B-Tree index", false},
    point_selects = {"Number of JSON point selects per transaction", 10},
    search_selects = {"Number of unindexed JSON search queries per transaction", 1},
    updates = {"Number of JSON field updates (JSON_SET) per transaction", 1},
-   inserts = {"Number of JSON document inserts per transaction", 1}
 }
 
 -- ----------------------------------------------------------------------------
--- JSON Payload Generators
+-- JSON Payload Generator
 -- ----------------------------------------------------------------------------
 local function generate_json_doc(id, size_category)
    local padding = ""
@@ -48,7 +49,7 @@ end
 -- ----------------------------------------------------------------------------
 -- Setup / Prepare Phase
 -- ----------------------------------------------------------------------------
-function cmd_prepare()
+function prepare()
    local drv = sysbench.sql.driver()
    local con = drv:connect()
 
@@ -69,17 +70,7 @@ function cmd_prepare()
       ]], table_name)
       con:query(create_query)
 
-      if sysbench.opt.use_virtual_index then
-         print(string.format("Adding virtual generated column + B-tree index on '%s'...", table_name))
-         con:query(string.format([[
-            ALTER TABLE %s
-            ADD COLUMN v_status VARCHAR(16) AS (JSON_UNQUOTE(JSON_EXTRACT(doc, '$.profile.status'))) VIRTUAL,
-            ADD INDEX idx_v_status (v_status)
-         ]], table_name))
-      end
-
       print(string.format("Inserting %d rows into '%s'...", sysbench.opt.table_size, table_name))
-      con:query("BEGIN")
 
       local batch_size = 500
       local values = {}
@@ -93,7 +84,15 @@ function cmd_prepare()
          end
       end
 
-      con:query("COMMIT")
+      if sysbench.opt.use_virtual_index then
+         print(string.format("Adding virtual generated column + B-tree index on '%s'...", table_name))
+         con:query(string.format([[
+            ALTER TABLE %s
+            ADD COLUMN v_status VARCHAR(16) AS (JSON_UNQUOTE(JSON_EXTRACT(doc, '$.profile.status'))) VIRTUAL,
+            ADD INDEX idx_v_status (v_status)
+         ]], table_name))
+      end
+
    end
    con:disconnect()
    print("Prepare completed.")
@@ -102,7 +101,7 @@ end
 -- ----------------------------------------------------------------------------
 -- Cleanup Phase
 -- ----------------------------------------------------------------------------
-function cmd_cleanup()
+function cleanup()
    local drv = sysbench.sql.driver()
    local con = drv:connect()
    for t = 1, sysbench.opt.tables do
@@ -119,34 +118,6 @@ end
 function thread_init()
    drv = sysbench.sql.driver()
    con = drv:connect()
-
-   -- Pre-generate statements for thread
-   stmt_point_select = {}
-   stmt_update_field = {}
-   stmt_insert = {}
-
-   for t = 1, sysbench.opt.tables do
-      local table_name = string.format("sbtest_json%d", t)
-
-      -- 1. Point Select: path extraction using standard JSON_EXTRACT
-      stmt_point_select[t] = con:prepare(string.format([[
-         SELECT JSON_UNQUOTE(JSON_EXTRACT(doc, '$.profile.name')),
-                JSON_EXTRACT(doc, '$.profile.score')
-         FROM %s WHERE id = ?
-      ]], table_name))
-
-      -- 2. Partial Field Update: modifies nested score and status
-      stmt_update_field[t] = con:prepare(string.format([[
-         UPDATE %s
-         SET doc = JSON_SET(doc, '$.profile.score', ?, '$.profile.status', ?)
-         WHERE id = ?
-      ]], table_name))
-
-      -- 3. Insert: new JSON document
-      stmt_insert[t] = con:prepare(string.format([[
-         INSERT INTO %s (k, doc) VALUES (?, ?)
-      ]], table_name))
-   end
 end
 
 function thread_done()
@@ -170,8 +141,11 @@ function event()
    -- A. Point selects (measuring JSON path extraction performance)
    for i = 1, sysbench.opt.point_selects do
       local row_id = sysbench.rand.default(1, sysbench.opt.table_size)
-      stmt_point_select[t]:bind_param(row_id)
-      stmt_point_select[t]:execute()
+      con:query(string.format([[
+         SELECT JSON_UNQUOTE(JSON_EXTRACT(doc, '$.profile.name')),
+                JSON_EXTRACT(doc, '$.profile.score')
+         FROM %s WHERE id = ?
+      ]], table_name, row_id))
    end
 
    -- B. Unindexed search scan or Indexed search (measuring filter efficiency)
@@ -199,18 +173,11 @@ function event()
       local row_id = sysbench.rand.default(1, sysbench.opt.table_size)
       local new_score = sysbench.rand.uniform(1, 1000)
       local new_status = (new_score % 2 == 0) and "ACTIVE" or "CLOSED"
-
-      stmt_update_field[t]:bind_param(new_score, new_status, row_id)
-      stmt_update_field[t]:execute()
-   end
-
-   -- D. Insert new document
-   for i = 1, sysbench.opt.inserts do
-      local k_val = sysbench.rand.default(1, sysbench.opt.table_size)
-      local doc = generate_json_doc(k_val, sysbench.opt.json_doc_size)
-
-      stmt_insert[t]:bind_param(k_val, doc)
-      stmt_insert[t]:execute()
+      con:query(string.format([[
+         UPDATE %s
+         SET doc = JSON_SET(doc, '$.profile.score', %d, '$.profile.status', %s)
+         WHERE id = %d
+      ]], table_name, new_score, new_status, row_id))
    end
 
    con:query("COMMIT")
