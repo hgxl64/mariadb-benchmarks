@@ -152,16 +152,21 @@ do
 
         collect_server_stats after
 
-    } 2>&1 | tee ${LOGDIRECTORY}/${TEST_NAME}.${SUBTEST}.log
+        echo "TIMESTEP=$REPORT" >  ${LOGDIRECTORY}/POSTPROCESS
+        echo "RUNTIME=$RUNTIME" >> ${LOGDIRECTORY}/POSTPROCESS
+        echo "ENGINE=$ENGINE"   >> ${LOGDIRECTORY}/POSTPROCESS
+        echo "THREADS=$THREADS" >> ${LOGDIRECTORY}/POSTPROCESS
+        if [[ ${SUBTEST} == "update" ]]
+        then
+            echo "WRITES=yes"   >> ${LOGDIRECTORY}/POSTPROCESS
+        fi
 
-    echo "TIMESTEP=$REPORT" >  ${LOGDIRECTORY}/POSTPROCESS
-    echo "RUNTIME=$RUNTIME" >> ${LOGDIRECTORY}/POSTPROCESS
-    echo "ENGINE=$ENGINE"   >> ${LOGDIRECTORY}/POSTPROCESS
-    echo "THREADS=$THREADS" >> ${LOGDIRECTORY}/POSTPROCESS
-    if [[ ${SUBTEST} == "update" ]]
-    then
-        echo "WRITES=yes"   >> ${LOGDIRECTORY}/POSTPROCESS
-    fi
+        for f in DESC my.cnf runme.sh
+        do
+            [[ -e $f ]] && cp $f ${LOGDIRECTORY}/
+        done
+
+    } 2>&1 | tee ${LOGDIRECTORY}/${TEST_NAME}.${SUBTEST}.log
 
 done
 
@@ -176,11 +181,9 @@ LOGDIRECTORY=$(dirname ${LOGDIRECTORY})/${TEST_NAME}.load
         $MYSQL -S $SOCKET -u root -e "DROP DATABASE IF EXISTS sbtest"
     fi
 
+    for f in DESC my.cnf runme.sh
+    do
+        [[ -e $f ]] && cp $f ${LOGDIRECTORY}/
+    done
+
 } 2>&1 | tee --append ${LOGDIRECTORY}/${TEST_NAME}.load.log
-
-
-for f in DESC my.cnf runme.sh
-do
-    [[ -e $f ]] && cp $f ${LOGDIRECTORY}/
-done
-

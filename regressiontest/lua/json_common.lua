@@ -35,7 +35,7 @@ sysbench.cmdline.options = {
 -- ----------------------------------------------------------------------------
 -- JSON Payload Generator
 -- ----------------------------------------------------------------------------
-local status_list = {"ACTIVE", "PENDING", "SUSPENDED", "CLOSED"}
+status_list = {"ACTIVE", "PENDING", "SUSPENDED", "CLOSED"}
 
 local function generate_json_doc(id, size_category)
    local padding = ""
