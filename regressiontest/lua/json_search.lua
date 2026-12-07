@@ -4,6 +4,10 @@
 -- optionally with indexed virtual column
 -- ============================================================================
 
+-- (w) Axel XL Schwenke for MariaDB corporation
+
+-- $Id$
+
 require("json_common")
 
 function event()

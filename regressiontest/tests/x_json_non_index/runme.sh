@@ -8,12 +8,12 @@ source ${RT_HOME}/config/global
 # -------------------
 export ENGINE=InnoDB
 export TABLES=1
-export ROWS=10000
-export LUA_PREPARE=json_crud.lua
-export LUA_ARGS_PREPARE=""
-export LUA_RUN=json_crud.lua
+export ROWS=100000
+export LUA_PREPARE=json_point_select.lua
+export LUA_ARGS_PREPARE="--json_doc_size=medium"
+export OPERATIONS=( "point_select" "search" "update" )
 export LUA_ARGS_RUN="--rand-type=uniform --histogram"
-export THREADS="1"
+export THREADS="1 2 4 8"
 export RUNTIME=120
 export REPORT=2
 
@@ -48,15 +48,15 @@ done
 TEST_NAME=$(basename $PWD)
 if [[ ! ${LOGDIRECTORY} ]]
 then
-    export LOGDIRECTORY=${RT_LOG_HOME}/$(date +%y%m%d.%H%M%S%3N).${TEST_NAME}
+    export LOGDIRECTORY=${RT_LOG_HOME}/$(date +%y%m%d.%H%M%S%3N).${TEST_NAME}.load
 else
-    LOGDIRECTORY=${LOGDIRECTORY}/${TEST_NAME}
+    LOGDIRECTORY=${LOGDIRECTORY}/${TEST_NAME}.load
 fi
 mkdir -p ${LOGDIRECTORY}
 
 
 # -------------------
-# main script
+# load stage
 # -------------------
 
 {
@@ -68,67 +68,103 @@ mkdir -p ${LOGDIRECTORY}
 
     info $(date --utc "+%F %T   loading data set")
     {
+        collect_server_stats before
+
         $MYSQL -S $SOCKET -u root -e "DROP DATABASE IF EXISTS sbtest"
         $MYSQL -S $SOCKET -u root -e "CREATE DATABASE sbtest"
         $SYSBENCH ${RT_HOME}/lua/${LUA_PREPARE} ${LUA_ARGS_PREPARE} \
           --tables=$TABLES --table-size=$ROWS  \
           --mysql-socket=$SOCKET --mysql-user=root prepare
         [[ ${ENGINE} == "InnoDB" ]] && checkpoint_innodb
+
+        collect_server_stats after
+
     } 2>&1 > ${LOGDIRECTORY}/prepare.log
 
-    if [[ ${DUMP_STATUS:-0} -eq 1 ]]
+} 2>&1 | tee ${LOGDIRECTORY}/${TEST_NAME}.load.log
+
+
+# -------------------
+# we run multiple workloads, each to a separate logdir
+# -------------------
+
+for op in ${OPERATIONS[*]}
+do
+    LOGDIRECTORY=$(dirname ${LOGDIRECTORY})/${TEST_NAME}.${op}
+    mkdir -p ${LOGDIRECTORY}
+
+    {
+        if [[ ${DUMP_STATUS:-0} -eq 1 ]]
+        then
+            debug -n "[status dumps active] "
+        fi
+        if [[ ${DUMP_PFS:-0} -eq 1 ]]
+        then
+            info -n "[PFS dumps active] "
+        fi
+        if [[ ${DUMP_PERF:-0} -eq 1 ]]
+        then
+            info "[perf dumps active]"
+        fi
+
+        collect_server_stats before
+
+        #run benchmark
+        echo -e "thds \ttps \tmin \tavg \tmax \t95th \t25th \tmedian \t75th" > ${LOGDIRECTORY}/summary.log
+
+        info -n $(date --utc "+%F %T   running sysbench (${THREADS} thds):")
+        for thread in $THREADS
+        do
+            info -n " ${thread} ..."
+            numactl ${CPU_MASK_SYSBENCH:-"--all"} iostat -mx $REPORT $(($RUNTIME/$REPORT+1))  >> ${LOGDIRECTORY}/iostat.$thread.log &
+            PIDLIST=$!
+            if [[ ${DUMP_STATUS:-0} -eq 1 ]]
+            then
+                numactl ${CPU_MASK_SYSBENCH:-"--all"} dump_status.sh >> ${LOGDIRECTORY}/status.$thread.log &
+                PIDLIST="$PIDLIST $!"
+            fi
+            if [[ ${DUMP_PFS:-0} -eq 1 ]]
+            then
+                numactl ${CPU_MASK_SYSBENCH:-"--all"} dump_pfs.sh >> ${LOGDIRECTORY}/pfs.$thread.log &
+                PIDLIST="$PIDLIST $!"
+            fi
+            if [[ ${DUMP_PERF:-0} -eq 1 ]]
+            then
+                numactl ${CPU_MASK_SYSBENCH:-"--all"} dump_perf.sh ${LOGDIRECTORY}/perf.$thread.data >> ${LOGDIRECTORY}/perf.$thread.log 2>&1 &
+                PIDLIST="$PIDLIST $!"
+            fi
+
+            numactl ${CPU_MASK_SYSBENCH:-"--all"} ${SYSBENCH} ${RT_HOME}/lua/json_${op}.lua ${LUA_ARGS_RUN} \
+              --tables=$TABLES --table-size=$ROWS --threads=$thread \
+              --report-interval=$REPORT --time=$RUNTIME --forced-shutdown=60 --events=0 \
+              --mysql-socket=$SOCKET --mysql-user=root run 2>&1 > ${LOGDIRECTORY}/sysbench.$thread.log
+
+            wait $PIDLIST
+            summarize_sysbench ${LOGDIRECTORY}/sysbench.$thread.log >> ${LOGDIRECTORY}/summary.log
+            if [[ ${op} == "update" ]]
+            then
+                checkpoint_innodb > ${LOGDIRECTORY}/checkpoint.$thread.log
+            fi
+        done
+        info " end"
+
+        collect_server_stats after
+
+    } 2>&1 | tee ${LOGDIRECTORY}/${TEST_NAME}.${op}.log
+
+    echo "TIMESTEP=$REPORT" >  ${LOGDIRECTORY}/POSTPROCESS
+    echo "RUNTIME=$RUNTIME" >> ${LOGDIRECTORY}/POSTPROCESS
+    echo "ENGINE=$ENGINE"   >> ${LOGDIRECTORY}/POSTPROCESS
+    echo "THREADS=$THREADS" >> ${LOGDIRECTORY}/POSTPROCESS
+    if [[ ${op} == "update" ]]
     then
-        debug -n "[status dumps active] "
-    fi
-    if [[ ${DUMP_PFS:-0} -eq 1 ]]
-    then
-        info -n "[PFS dumps active] "
-    fi
-    if [[ ${DUMP_PERF:-0} -eq 1 ]]
-    then
-        info "[perf dumps active]"
+        echo "WRITES=yes"   >> ${LOGDIRECTORY}/POSTPROCESS
     fi
 
-    collect_server_stats before
+done
 
-    #run benchmark
-    echo -e "thds \ttps \tmin \tavg \tmax \t95th \t25th \tmedian \t75th" > ${LOGDIRECTORY}/summary.log
-
-    info -n $(date --utc "+%F %T   running sysbench (${THREADS} thds):")
-    for thread in $THREADS
-    do
-       info -n " ${thread} ..."
-       numactl ${CPU_MASK_SYSBENCH:-"--all"} iostat -mx $REPORT $(($RUNTIME/$REPORT+1))  >> ${LOGDIRECTORY}/iostat.$thread.log &
-       PIDLIST=$!
-       if [[ ${DUMP_STATUS:-0} -eq 1 ]]
-       then
-           numactl ${CPU_MASK_SYSBENCH:-"--all"} dump_status.sh >> ${LOGDIRECTORY}/status.$thread.log &
-           PIDLIST="$PIDLIST $!"
-       fi
-       if [[ ${DUMP_PFS:-0} -eq 1 ]]
-       then
-           numactl ${CPU_MASK_SYSBENCH:-"--all"} dump_pfs.sh >> ${LOGDIRECTORY}/pfs.$thread.log &
-           PIDLIST="$PIDLIST $!"
-       fi
-       if [[ ${DUMP_PERF:-0} -eq 1 ]]
-       then
-           numactl ${CPU_MASK_SYSBENCH:-"--all"} dump_perf.sh ${LOGDIRECTORY}/perf.$thread.data >> ${LOGDIRECTORY}/perf.$thread.log 2>&1 &
-           PIDLIST="$PIDLIST $!"
-       fi
-
-       numactl ${CPU_MASK_SYSBENCH:-"--all"} ${SYSBENCH} ${RT_HOME}/lua/${LUA_RUN} ${LUA_ARGS_RUN} \
-         --tables=$TABLES --table-size=$ROWS --threads=$thread \
-         --report-interval=$REPORT --time=$RUNTIME --forced-shutdown=60 --events=0 \
-         --mysql-socket=$SOCKET --mysql-user=root run 2>&1 > ${LOGDIRECTORY}/sysbench.$thread.log
-
-       wait $PIDLIST
-       summarize_sysbench ${LOGDIRECTORY}/sysbench.$thread.log >> ${LOGDIRECTORY}/summary.log
-       checkpoint_innodb > ${LOGDIRECTORY}/checkpoint.$thread.log
-    done
-    info " end"
-
-    collect_server_stats after
-
+LOGDIRECTORY=$(dirname ${LOGDIRECTORY})/${TEST_NAME}.load
+{
     if [[ ${INSTALLED} -ne 1 ]]
     then
         info $(date --utc "+%F %T   stopping server")
@@ -138,18 +174,8 @@ mkdir -p ${LOGDIRECTORY}
         $MYSQL -S $SOCKET -u root -e "DROP DATABASE IF EXISTS sbtest"
     fi
 
-} 2>&1 | tee ${LOGDIRECTORY}/${TEST_NAME}.log
+} 2>&1 | tee --append ${LOGDIRECTORY}/${TEST_NAME}.load.log
 
-
-# -------------------
-# house keeping
-# -------------------
-
-echo "TIMESTEP=$REPORT" >  ${LOGDIRECTORY}/POSTPROCESS
-echo "RUNTIME=$RUNTIME" >> ${LOGDIRECTORY}/POSTPROCESS
-echo "ENGINE=$ENGINE"   >> ${LOGDIRECTORY}/POSTPROCESS
-echo "THREADS=$THREADS" >> ${LOGDIRECTORY}/POSTPROCESS
-echo "WRITES=yes"       >> ${LOGDIRECTORY}/POSTPROCESS
 
 for f in DESC my.cnf runme.sh
 do

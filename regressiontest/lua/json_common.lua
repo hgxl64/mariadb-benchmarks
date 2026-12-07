@@ -2,7 +2,15 @@
 -- Common code for JSON benchmarks.
 -- ============================================================================
 
+-- (w) Axel XL Schwenke for MariaDB corporation
+
 -- $Id$
+
+function init()
+   assert(event ~= nil,
+          "this script is meant to be included by other JSON scripts and " ..
+             "should not be called directly.")
+end
 
 if sysbench.cmdline.command == nil then
    error("Command is required. Supported commands: prepare, run, cleanup, help")

@@ -1,2 +1,2 @@
-sysbench JSON CRUD test
-1 table with 10000 small JSON objects
+sysbench JSON non-index test
+1 table with 100000 medium JSON objects

@@ -3,6 +3,10 @@
 -- tests performance of JSON extract operation
 -- ============================================================================
 
+-- (w) Axel XL Schwenke for MariaDB corporation
+
+-- $Id$
+
 require("json_common")
 
 function event()
