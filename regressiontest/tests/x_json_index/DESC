@@ -1,0 +1,2 @@
+sysbench JSON index test
+1 table with 100000 medium JSON objects
