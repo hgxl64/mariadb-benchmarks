@@ -11,7 +11,7 @@ export TABLES=1
 export ROWS=100000
 export LUA_PREPARE=json_point_select.lua
 export LUA_ARGS_PREPARE="--json_doc_size=medium"
-export OPERATIONS=( "point_select" "search" "update" )
+export SUBTESTS=( "point_select" "search" "update" )
 export LUA_ARGS_RUN="--rand-type=uniform --histogram"
 export THREADS="1 2 4 8"
 export RUNTIME=120
@@ -88,12 +88,14 @@ mkdir -p ${LOGDIRECTORY}
 # we run multiple workloads, each to a separate logdir
 # -------------------
 
-for op in ${OPERATIONS[*]}
+for SUBTEST in ${SUBTESTS[*]}
 do
-    LOGDIRECTORY=$(dirname ${LOGDIRECTORY})/${TEST_NAME}.${op}
+    LOGDIRECTORY=$(dirname ${LOGDIRECTORY})/${TEST_NAME}.${SUBTEST}
     mkdir -p ${LOGDIRECTORY}
 
     {
+        info $(date --utc "+%F %T   executing subtest ${SUBTEST}")
+
         if [[ ${DUMP_STATUS:-0} -eq 1 ]]
         then
             debug -n "[status dumps active] "
@@ -134,14 +136,14 @@ do
                 PIDLIST="$PIDLIST $!"
             fi
 
-            numactl ${CPU_MASK_SYSBENCH:-"--all"} ${SYSBENCH} ${RT_HOME}/lua/json_${op}.lua ${LUA_ARGS_RUN} \
+            numactl ${CPU_MASK_SYSBENCH:-"--all"} ${SYSBENCH} ${RT_HOME}/lua/json_${SUBTEST}.lua ${LUA_ARGS_RUN} \
               --tables=$TABLES --table-size=$ROWS --threads=$thread \
               --report-interval=$REPORT --time=$RUNTIME --forced-shutdown=60 --events=0 \
               --mysql-socket=$SOCKET --mysql-user=root run 2>&1 > ${LOGDIRECTORY}/sysbench.$thread.log
 
             wait $PIDLIST
             summarize_sysbench ${LOGDIRECTORY}/sysbench.$thread.log >> ${LOGDIRECTORY}/summary.log
-            if [[ ${op} == "update" ]]
+            if [[ ${SUBTEST} == "update" ]]
             then
                 checkpoint_innodb > ${LOGDIRECTORY}/checkpoint.$thread.log
             fi
@@ -150,13 +152,13 @@ do
 
         collect_server_stats after
 
-    } 2>&1 | tee ${LOGDIRECTORY}/${TEST_NAME}.${op}.log
+    } 2>&1 | tee ${LOGDIRECTORY}/${TEST_NAME}.${SUBTEST}.log
 
     echo "TIMESTEP=$REPORT" >  ${LOGDIRECTORY}/POSTPROCESS
     echo "RUNTIME=$RUNTIME" >> ${LOGDIRECTORY}/POSTPROCESS
     echo "ENGINE=$ENGINE"   >> ${LOGDIRECTORY}/POSTPROCESS
     echo "THREADS=$THREADS" >> ${LOGDIRECTORY}/POSTPROCESS
-    if [[ ${op} == "update" ]]
+    if [[ ${SUBTEST} == "update" ]]
     then
         echo "WRITES=yes"   >> ${LOGDIRECTORY}/POSTPROCESS
     fi
