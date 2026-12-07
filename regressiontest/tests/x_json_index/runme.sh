@@ -13,7 +13,7 @@ export LUA_PREPARE=json_point_select.lua
 export LUA_ARGS_PREPARE="--json_doc_size=medium --use_virtual_index=true"
 export SUBTESTS=( "point_select" "search" "update" )
 export LUA_ARGS_RUN="--rand-type=uniform --histogram --use_virtual_index=true"
-export THREADS="1 2 4 8"
+export THREADS="1 2 4 8 16"
 export RUNTIME=120
 export REPORT=2
 
