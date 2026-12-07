@@ -81,97 +81,98 @@ mkdir -p ${LOGDIRECTORY}
 
     } 2>&1 > ${LOGDIRECTORY}/prepare.log
 
-} 2>&1 | tee ${LOGDIRECTORY}/${TEST_NAME}.load.log
 
+    # -------------------
+    # run subtests
+    # -------------------
 
-# -------------------
-# we run multiple workloads, each to a separate logdir
-# -------------------
+    for SUBTEST in ${SUBTESTS[*]}
+    do
+        {
+            LOGDIRECTORY=$(dirname ${LOGDIRECTORY})/${TEST_NAME}.${SUBTEST}
+            mkdir -p ${LOGDIRECTORY}
 
-for SUBTEST in ${SUBTESTS[*]}
-do
-    LOGDIRECTORY=$(dirname ${LOGDIRECTORY})/${TEST_NAME}.${SUBTEST}
-    mkdir -p ${LOGDIRECTORY}
+            {
+                info $(date --utc "+%F %T   executing subtest ${SUBTEST}")
 
-    {
-        info $(date --utc "+%F %T   executing subtest ${SUBTEST}")
+                if [[ ${DUMP_STATUS:-0} -eq 1 ]]
+                then
+                    debug -n "[status dumps active] "
+                fi
+                if [[ ${DUMP_PFS:-0} -eq 1 ]]
+                then
+                    info -n "[PFS dumps active] "
+                fi
+                if [[ ${DUMP_PERF:-0} -eq 1 ]]
+                then
+                    info "[perf dumps active]"
+                fi
 
-        if [[ ${DUMP_STATUS:-0} -eq 1 ]]
-        then
-            debug -n "[status dumps active] "
-        fi
-        if [[ ${DUMP_PFS:-0} -eq 1 ]]
-        then
-            info -n "[PFS dumps active] "
-        fi
-        if [[ ${DUMP_PERF:-0} -eq 1 ]]
-        then
-            info "[perf dumps active]"
-        fi
+                collect_server_stats before
 
-        collect_server_stats before
+                #run benchmark
+                echo -e "thds \ttps \tmin \tavg \tmax \t95th \t25th \tmedian \t75th" > ${LOGDIRECTORY}/summary.log
 
-        #run benchmark
-        echo -e "thds \ttps \tmin \tavg \tmax \t95th \t25th \tmedian \t75th" > ${LOGDIRECTORY}/summary.log
+                info -n $(date --utc "+%F %T   running sysbench (${THREADS} thds):")
+                for thread in $THREADS
+                do
+                    info -n " ${thread} ..."
+                    numactl ${CPU_MASK_SYSBENCH:-"--all"} iostat -mx $REPORT $(($RUNTIME/$REPORT+1))  >> ${LOGDIRECTORY}/iostat.$thread.log &
+                    PIDLIST=$!
+                    if [[ ${DUMP_STATUS:-0} -eq 1 ]]
+                    then
+                        numactl ${CPU_MASK_SYSBENCH:-"--all"} dump_status.sh >> ${LOGDIRECTORY}/status.$thread.log &
+                        PIDLIST="$PIDLIST $!"
+                    fi
+                    if [[ ${DUMP_PFS:-0} -eq 1 ]]
+                    then
+                        numactl ${CPU_MASK_SYSBENCH:-"--all"} dump_pfs.sh >> ${LOGDIRECTORY}/pfs.$thread.log &
+                        PIDLIST="$PIDLIST $!"
+                    fi
+                    if [[ ${DUMP_PERF:-0} -eq 1 ]]
+                    then
+                        numactl ${CPU_MASK_SYSBENCH:-"--all"} dump_perf.sh ${LOGDIRECTORY}/perf.$thread.data >> ${LOGDIRECTORY}/perf.$thread.log 2>&1 &
+                        PIDLIST="$PIDLIST $!"
+                    fi
 
-        info -n $(date --utc "+%F %T   running sysbench (${THREADS} thds):")
-        for thread in $THREADS
-        do
-            info -n " ${thread} ..."
-            numactl ${CPU_MASK_SYSBENCH:-"--all"} iostat -mx $REPORT $(($RUNTIME/$REPORT+1))  >> ${LOGDIRECTORY}/iostat.$thread.log &
-            PIDLIST=$!
-            if [[ ${DUMP_STATUS:-0} -eq 1 ]]
-            then
-                numactl ${CPU_MASK_SYSBENCH:-"--all"} dump_status.sh >> ${LOGDIRECTORY}/status.$thread.log &
-                PIDLIST="$PIDLIST $!"
-            fi
-            if [[ ${DUMP_PFS:-0} -eq 1 ]]
-            then
-                numactl ${CPU_MASK_SYSBENCH:-"--all"} dump_pfs.sh >> ${LOGDIRECTORY}/pfs.$thread.log &
-                PIDLIST="$PIDLIST $!"
-            fi
-            if [[ ${DUMP_PERF:-0} -eq 1 ]]
-            then
-                numactl ${CPU_MASK_SYSBENCH:-"--all"} dump_perf.sh ${LOGDIRECTORY}/perf.$thread.data >> ${LOGDIRECTORY}/perf.$thread.log 2>&1 &
-                PIDLIST="$PIDLIST $!"
-            fi
+                    numactl ${CPU_MASK_SYSBENCH:-"--all"} ${SYSBENCH} ${RT_HOME}/lua/json_${SUBTEST}.lua ${LUA_ARGS_RUN} \
+                      --tables=$TABLES --table-size=$ROWS --threads=$thread \
+                      --report-interval=$REPORT --time=$RUNTIME --forced-shutdown=60 --events=0 \
+                      --mysql-socket=$SOCKET --mysql-user=root run 2>&1 > ${LOGDIRECTORY}/sysbench.$thread.log
 
-            numactl ${CPU_MASK_SYSBENCH:-"--all"} ${SYSBENCH} ${RT_HOME}/lua/json_${SUBTEST}.lua ${LUA_ARGS_RUN} \
-              --tables=$TABLES --table-size=$ROWS --threads=$thread \
-              --report-interval=$REPORT --time=$RUNTIME --forced-shutdown=60 --events=0 \
-              --mysql-socket=$SOCKET --mysql-user=root run 2>&1 > ${LOGDIRECTORY}/sysbench.$thread.log
+                    wait $PIDLIST
+                    summarize_sysbench ${LOGDIRECTORY}/sysbench.$thread.log >> ${LOGDIRECTORY}/summary.log
+                    if [[ ${SUBTEST} == "update" ]]
+                    then
+                        checkpoint_innodb > ${LOGDIRECTORY}/checkpoint.$thread.log
+                    fi
+                done
+                info " end"
 
-            wait $PIDLIST
-            summarize_sysbench ${LOGDIRECTORY}/sysbench.$thread.log >> ${LOGDIRECTORY}/summary.log
-            if [[ ${SUBTEST} == "update" ]]
-            then
-                checkpoint_innodb > ${LOGDIRECTORY}/checkpoint.$thread.log
-            fi
-        done
-        info " end"
+                collect_server_stats after
 
-        collect_server_stats after
+                echo "TIMESTEP=$REPORT" >  ${LOGDIRECTORY}/POSTPROCESS
+                echo "RUNTIME=$RUNTIME" >> ${LOGDIRECTORY}/POSTPROCESS
+                echo "ENGINE=$ENGINE"   >> ${LOGDIRECTORY}/POSTPROCESS
+                echo "THREADS=$THREADS" >> ${LOGDIRECTORY}/POSTPROCESS
+                if [[ ${SUBTEST} == "update" ]]
+                then
+                    echo "WRITES=yes"   >> ${LOGDIRECTORY}/POSTPROCESS
+                fi
 
-        echo "TIMESTEP=$REPORT" >  ${LOGDIRECTORY}/POSTPROCESS
-        echo "RUNTIME=$RUNTIME" >> ${LOGDIRECTORY}/POSTPROCESS
-        echo "ENGINE=$ENGINE"   >> ${LOGDIRECTORY}/POSTPROCESS
-        echo "THREADS=$THREADS" >> ${LOGDIRECTORY}/POSTPROCESS
-        if [[ ${SUBTEST} == "update" ]]
-        then
-            echo "WRITES=yes"   >> ${LOGDIRECTORY}/POSTPROCESS
-        fi
+                for f in DESC my.cnf runme.sh
+                do
+                    [[ -e $f ]] && cp $f ${LOGDIRECTORY}/
+                done
 
-        for f in DESC my.cnf runme.sh
-        do
-            [[ -e $f ]] && cp $f ${LOGDIRECTORY}/
-        done
+            } 2>&1 | tee ${LOGDIRECTORY}/${TEST_NAME}.${SUBTEST}.log
+        }
+    done
 
-    } 2>&1 | tee ${LOGDIRECTORY}/${TEST_NAME}.${SUBTEST}.log
+    # -------------------
+    # cleanup
+    # -------------------
 
-done
-
-LOGDIRECTORY=$(dirname ${LOGDIRECTORY})/${TEST_NAME}.load
-{
     if [[ ${INSTALLED} -ne 1 ]]
     then
         info $(date --utc "+%F %T   stopping server")
@@ -187,3 +188,4 @@ LOGDIRECTORY=$(dirname ${LOGDIRECTORY})/${TEST_NAME}.load
     done
 
 } 2>&1 | tee --append ${LOGDIRECTORY}/${TEST_NAME}.load.log
+
