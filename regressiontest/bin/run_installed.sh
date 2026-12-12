@@ -64,7 +64,7 @@ mkdir -p $LOGDIRECTORY
     echo "DATABASE: ${DATABASE}"    >> $LOGDIRECTORY/desc.yaml
     echo "BRANCH: ${BRANCH}"        >> $LOGDIRECTORY/desc.yaml
     echo "COMMIT: ${COMMIT}"        >> $LOGDIRECTORY/desc.yaml
-    echo "VERSION(): $($MYSQL -S $SOCKET -e 'select version()' | tail -1  | cut -f 2)" >> $LOGDIRECTORY/desc.yaml
+    echo "VERSION(): $($MYSQL -S $SOCKET -u root -e 'select version()' | tail -1  | cut -f 2)" >> $LOGDIRECTORY/desc.yaml
     echo "TAG: ${TAG}"              >> $LOGDIRECTORY/desc.yaml
     echo "COMMANDLINE: $0 ${COMMAND_LINE}" >> $LOGDIRECTORY/desc.yaml
 
