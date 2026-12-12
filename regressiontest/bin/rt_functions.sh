@@ -414,7 +414,7 @@ collect_server_stats() {
 
     if [[ ${IS_MARIADB} ]]
     then
-    $MYSQL -S $SOCKET -u root -e \
+        $MYSQL -S $SOCKET -u root -e \
         "SELECT it.NAME, t.TABLE_ROWS, t.DATA_LENGTH, t.INDEX_LENGTH, t.DATA_LENGTH + t.INDEX_LENGTH AS TOTAL_SIZE_BYTES,
                 t.DATA_FREE, it.FILE_SIZE AS FILE_SIZE_BYTES, it.ALLOCATED_SIZE
            FROM information_schema.TABLES AS t
@@ -425,6 +425,7 @@ collect_server_stats() {
         ORDER BY 1" > ${LOGDIRECTORY}/${prefix}_table_sizes.txt
     elif [[ ${IS_MYSQL} ]]
     then
+        $MYSQL -S $SOCKET -u root -e \
         "SELECT it.NAME, t.TABLE_ROWS, t.DATA_LENGTH, t.INDEX_LENGTH, t.DATA_LENGTH + t.INDEX_LENGTH AS TOTAL_SIZE_BYTES,
                 t.DATA_FREE, it.FILE_SIZE AS FILE_SIZE_BYTES, it.ALLOCATED_SIZE
            FROM information_schema.TABLES AS t
