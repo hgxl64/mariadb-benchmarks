@@ -362,10 +362,9 @@ get_targetdir() {
     fi
 }
 
-remove_targetdir() {
+forget_targetdir() {
     rm -f /tmp/targetdir
 }
-
 
 set_branches_tested() {
     if [[ -f /tmp/branches_tested ]]

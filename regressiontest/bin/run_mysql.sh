@@ -20,7 +20,7 @@ Options:
     --keeplog
     -h|--help
 Examples:
-    $0 --version 8.0.46 --force
+    $0 --release 8.0.46 --force
 "
 
 COMMAND_LINE="$@"
@@ -99,7 +99,7 @@ set_branches_tested 0
     fi
 
     export TARGETDIR=$(get_targetdir)
-    remove_targetdir
+    forget_targetdir
     echo "BINARY: $(basename ${TARGETDIR})" >> $LOGDIRECTORY/desc.yaml
     msg $(date --utc "+%F %T using server binaries from ${TARGETDIR}")
 

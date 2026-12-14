@@ -122,7 +122,7 @@ set_branches_tested 0
     fi
 
     export TARGETDIR=$(get_targetdir)
-    remove_targetdir
+    forget_targetdir
     echo "BINARY: $(basename ${TARGETDIR})" >> $LOGDIRECTORY/desc.yaml
     cp ${TARGETDIR}/build.properties $LOGDIRECTORY/
     msg $(date --utc "+%F %T using server binaries from ${TARGETDIR}")
