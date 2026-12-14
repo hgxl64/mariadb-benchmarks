@@ -337,6 +337,7 @@ fi
 
         if [[ ${SOURCE} == 'dev.mysql.com' ]]
         then
+            [[ ${RELEASE} ]] || error "no MySQL release given!"
             if [[ ${MYSQL_DOWNLOADS[${RELEASE}]} ]]
             then
                 BINTAR_URL=${MYSQL_DOWNLOADS[${RELEASE}]}
