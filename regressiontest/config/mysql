@@ -13,4 +13,21 @@ config_variable MYSQLADMIN       mysqladmin
 config_variable MYSQLD_SAFE      mysqld_safe
 config_variable MYSQL_INSTALL_DB mysql_install_db
 
+config_variable GIT_REPO         git@github.com:mysql/mysql-server.git
+config_variable LOCAL_GIT_REPO   ${HOME}/versioned/MySQL-Server
 
+# public MySQL Downloads
+if [[ ! ${MYSQL_DOWNLOADS} ]]
+then
+    declare -A MYSQL_DOWNLOADS=(
+        [8.0.46]="https://dev.mysql.com/get/Downloads/MySQL-8.0/mysql-8.0.46-linux-glibc2.17-x86_64-minimal.tar.xz"
+        [8.4.13]="https://dev.mysql.com/get/Downloads/MySQL-8.4/mysql-8.4.13.1-linux-glibc2.28-x86_64-minimal.tar.xz"
+        [8.4.13.1]="https://dev.mysql.com/get/Downloads/MySQL-8.4/mysql-8.4.13.1-linux-glibc2.28-x86_64-minimal.tar.xz"
+        [9.7.4]="https://dev.mysql.com/get/Downloads/MySQL-9.7/mysql-9.7.4.1-linux-glibc2.28-x86_64-minimal.tar.xz"
+        [9.7.4.1]="https://dev.mysql.com/get/Downloads/MySQL-9.7/mysql-9.7.4.1-linux-glibc2.28-x86_64-minimal.tar.xz"
+        [26.7.0]="https://dev.mysql.com/get/Downloads/MySQL-26.7/mysql-26.7.0-linux-glibc2.28-x86_64-minimal.tar.xz"
+        [26.10.0]="wget https://dev.mysql.com/get/Downloads/MySQL-26.10/mysql-26.10.0.1-linux-glibc2.28-x86_64-minimal.tar.xz"
+        [26.10.0.1]="wget https://dev.mysql.com/get/Downloads/MySQL-26.10/mysql-26.10.0.1-linux-glibc2.28-x86_64-minimal.tar.xz"
+    )
+    export MYSQL_DOWNLOADS
+fi

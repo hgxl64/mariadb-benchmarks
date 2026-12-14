@@ -163,26 +163,43 @@ start_server() {
     OLDPATH=$PATH
     PATH=${TARGETDIR}/bin:$PATH
 
-    #locate MYSQL_INSTALL_DB
-    for subdir in bin scripts
-    do
-        if [ -x ${TARGETDIR}/${subdir}/${MYSQL_INSTALL_DB} ]
-        then
-            debug "using ${TARGETDIR}/$subdir/$MYSQL_INSTALL_DB"
-            my_inst_db=${TARGETDIR}/$subdir/$MYSQL_INSTALL_DB
-            break
-        fi
-    done
-    [[ ! $my_inst_db ]] && error "no $MYSQL_INSTALL_DB in ${TARGETDIR}/{bin,scripts}"
+    if [[ ${IS_MARIADB} ]]
+    then
+        #locate MYSQL_INSTALL_DB
+        for subdir in bin scripts
+        do
+            if [ -x ${TARGETDIR}/${subdir}/${MYSQL_INSTALL_DB} ]
+            then
+                debug "using ${TARGETDIR}/$subdir/$MYSQL_INSTALL_DB"
+                my_inst_db=${TARGETDIR}/$subdir/$MYSQL_INSTALL_DB
+                break
+            fi
+        done
+        [[ ! $my_inst_db ]] && error "no $MYSQL_INSTALL_DB in ${TARGETDIR}/{bin,scripts}"
 
-    #create fresh database
-    [[ -d ${DATADIR} ]] && rm -rf ${DATADIR}
+        #create fresh database
+        [[ -d ${DATADIR} ]] && rm -rf ${DATADIR}
 
-    my_inst_db="$my_inst_db --basedir=${TARGETDIR}/${SERVER} --datadir=${DATADIR} --verbose"
-    [[ ${IS_MARIADB:-0} -eq 1 ]] && my_inst_db="$my_inst_db --auth-root-authentication-method=normal"
-    [[ -e my.cnf ]] && my_inst_db="$my_inst_db --defaults-file=$PWD/my.cnf"
-    debug "running ${my_inst_db}"
-    $my_inst_db
+        my_inst_db="$my_inst_db --basedir=${TARGETDIR}/${SERVER} --datadir=${DATADIR}"
+        my_inst_db="$my_inst_db --auth-root-authentication-method=normal  --verbose"
+        [[ -e my.cnf ]] && my_inst_db="$my_inst_db --defaults-file=$PWD/my.cnf"
+        debug "running ${my_inst_db}"
+        $my_inst_db
+
+    elif [[ ${IS_MYSQL} ]]
+    then
+        #create fresh database
+        [[ -d ${DATADIR} ]] && rm -rf ${DATADIR}
+
+        my_inst_db="${TARGETDIR}/bin/mysqld --basedir=${TARGETDIR} --datadir=${DATADIR}"
+        my_inst_db="$my_inst_db --initialize-insecure --verbose"
+        [[ -e my.cnf ]] && my_inst_db="$my_inst_db --defaults-file=$PWD/my.cnf"
+        debug "running ${my_inst_db}"
+        $my_inst_db
+
+    else
+        error "database is neither MariaDB nor MySQL"
+    fi
 
     #start server
     CMD="numactl ${CPU_MASK_MYSQLD:-'--all'} ./bin/${MYSQLD_SAFE}"
@@ -268,7 +285,7 @@ stop_server() {
     if [[ ${ASYNCPID} ]]
     then
         kill -TERM ${ASYNCPID}
-       wait ${ASYNCPID}
+        wait ${ASYNCPID}
     fi
 
     $MYSQLADMIN -S ${SOCKET} -u root shutdown

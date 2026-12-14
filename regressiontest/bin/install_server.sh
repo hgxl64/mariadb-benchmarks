@@ -331,6 +331,60 @@ fi
             error "$0: source '${SOURCE}' not implemented for database '${DATABASE}'"
         fi
 
+    elif [[ ${DATABASE} == 'mysql' ]]
+    then
+        source ${RT_HOME}/config/mysql
+
+        if [[ ${SOURCE} == 'dev.mysql.com' ]]
+        then
+            if [[ ${MYSQL_DOWNLOADS[${RELEASE}]} ]]
+            then
+                BINTAR_URL=${MYSQL_DOWNLOADS[${RELEASE}]}
+                TARFILE=$(basename ${BINTAR_URL})
+                BINDIR=${TARFILE%%'.tar.xz'}
+                TARGETDIR=${INSTALLDIR}/${BINDIR}
+
+                if [[ -d ${TARGETDIR} ]]
+                then
+                   msg "${TARGETDIR} exists, assuming it's already there"
+                   set_targetdir ${TARGETDIR}
+                   exit 2
+                fi
+
+                TMP=$(mktemp -d --tmpdir)
+                HERE=$PWD
+                cd $TMP
+                info "downloading ${BINTAR_URL}"
+                wget ${BINTAR_URL}
+
+                if [[ ! -f ${TARFILE} ]]
+                then
+                    cd $HERE
+                    rm -rf $TMP
+                    error "failed to download '${BINTAR_URL}'"
+                fi
+
+                info "unpacking ${TARFILE} to ${TARGETDIR}"
+                mkdir ${TARGETDIR}
+                tar xfJ ${TARFILE} -C ${TARGETDIR} --strip-components=1
+
+                cd $HERE
+                rm -rf $TMP
+                #create includedir for my.cnf snippets, MySQL depends on it
+                mkdir -p ${TARGETDIR}/etc/my.cnf.d
+
+                set_targetdir ${TARGETDIR}
+                msg "installation to ${TARGETDIR} succeeded"
+                exit 0
+
+            else
+                error "no download URL for database '${DATABASE}' release '${RELEASE}'"
+            fi
+
+        else
+            error "$0: source '${SOURCE}' not implemented for database '${DATABASE}'"
+        fi
+
     else
         error "$0: unknown database '${DATABASE}'"
     fi

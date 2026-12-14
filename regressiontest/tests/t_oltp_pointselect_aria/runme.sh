@@ -40,6 +40,7 @@ while [[ $# > 0 ]] ; do
     esac
 done
 
+[[ ${IS_MYSQL} ]] && { info "skipping test '$(basename ${PWD})' for MySQL"; exit 0; }
 
 # -------------------
 # setup logdir

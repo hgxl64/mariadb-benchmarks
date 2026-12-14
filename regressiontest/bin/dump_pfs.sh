@@ -19,7 +19,7 @@ USER="root"
 NRUN=$(($RUNTIME/$REPORT + 1))
 while [[ $RUNTIME -eq 0 || $NRUN -ge 0 ]]
 do
-  $MYSQL -A -n -v -v -v -S $SOCKET -u $USER -e "$QUERY" performance_schema
+  $MYSQL --skip-auto-rehash --unbuffered -v -v -v -S $SOCKET -u $USER -e "$QUERY" performance_schema
   NRUN=$(($NRUN - 1))
 done
 

@@ -102,7 +102,9 @@ HDBTMP=$(mktemp -d -p /dev/shm)
         vu4load=$(($(n_cpu) * 2))
         [[ ${vu4load} -gt ${SCALE} ]] && vu4load=${SCALE}
 
-        echo "\
+        if [[ ${IS_MARIADB} ]]
+        then
+            echo "\
 dbset db maria
 diset connection maria_host localhost
 diset connection maria_socket ${SOCKET}
@@ -115,7 +117,24 @@ diset tpcc maria_num_vu ${vu4load}
 diset tpcc maria_raiseerror true
 print dict
 buildschema
-"       > ${LOGDIRECTORY}/hdb_load.tcl
+"          > ${LOGDIRECTORY}/hdb_load.tcl
+       elif [[ ${IS_MYSQL} ]]
+       then
+           echo "\
+dbset db mysql
+diset connection mysql_host localhost
+diset connection mysql_socket ${SOCKET}
+diset tpcc mysql_dbase ${DBNAME}
+diset tpcc mysql_user root
+diset tpcc mysql_pass null
+diset tpcc mysql_storage_engine ${ENGINE}
+diset tpcc mysql_count_ware ${SCALE}
+diset tpcc mysql_num_vu ${vu4load}
+diset tpcc mysql_raiseerror true
+print dict
+buildschema
+"           > ${LOGDIRECTORY}/hdb_load.tcl
+        fi
 
         info $(date --utc "+%F %T   starting HammerDB schema build")
         TMP=$HDBTMP ${HAMMERDB}/hammerdbcli auto ${LOGDIRECTORY}/hdb_load.tcl >${LOGDIRECTORY}/hdb_load.log
@@ -169,7 +188,9 @@ buildschema
            PIDLIST="$PIDLIST $!"
        fi
 
-       echo "\
+        if [[ ${IS_MARIADB} ]]
+        then
+            echo "\
 dbset db maria
 diset connection maria_host localhost
 diset connection maria_socket ${SOCKET}
@@ -199,7 +220,41 @@ after 10000
 tcstop
 after 10000
 vudestroy
-"      > ${LOGDIRECTORY}/hdb_run.$thread.tcl
+"           > ${LOGDIRECTORY}/hdb_run.$thread.tcl
+        elif [[ ${IS_MYSQL} ]]
+        then
+            echo "\
+dbset db mysql
+diset connection mysql_host localhost
+diset connection mysql_socket ${SOCKET}
+diset tpcc mysql_dbase ${DBNAME}
+diset tpcc mysql_user root
+diset tpcc mysql_pass null
+diset tpcc mysql_storage_engine ${ENGINE}
+diset tpcc mysql_count_ware ${SCALE}
+diset tpcc mysql_rampup ${RAMPUP_MINUTES}
+diset tpcc mysql_duration $((${RUNTIME_MINUTES} - ${RAMPUP_MINUTES}))
+diset tpcc mysql_timeprofile true
+diset tpcc mysql_allwarehouse true
+diset tpcc mysql_prepared true
+diset tpcc mysql_raiseerror false
+tcset logtotemp 1
+tcset timestamps 1
+tcset refreshrate ${REPORT}
+loadscript
+vuset vu ${thread}
+vuset delay 10
+print dict
+print tcconf
+vucreate
+tcstart
+vurun
+after 10000
+tcstop
+after 10000
+vudestroy
+"           > ${LOGDIRECTORY}/hdb_run.$thread.tcl
+        fi
 
        TMP=$HDBTMP numactl ${CPU_MASK_SYSBENCH:-"--all"} ${HAMMERDB}/hammerdbcli auto \
          ${LOGDIRECTORY}/hdb_run.$thread.tcl 2>&1 > ${LOGDIRECTORY}/hdb_run.$thread.log
