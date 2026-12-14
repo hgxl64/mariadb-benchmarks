@@ -191,9 +191,9 @@ start_server() {
         #create fresh database
         [[ -d ${DATADIR} ]] && rm -rf ${DATADIR}
 
-        my_inst_db="${TARGETDIR}/bin/mysqld --basedir=${TARGETDIR} --datadir=${DATADIR}"
-        my_inst_db="$my_inst_db --initialize-insecure --verbose"
+        my_inst_db="${TARGETDIR}/bin/mysqld"
         [[ -e my.cnf ]] && my_inst_db="$my_inst_db --defaults-file=$PWD/my.cnf"
+        my_inst_db="$my_inst_db --basedir=${TARGETDIR} --datadir=${DATADIR} --initialize-insecure"
         debug "running ${my_inst_db}"
         $my_inst_db
 
