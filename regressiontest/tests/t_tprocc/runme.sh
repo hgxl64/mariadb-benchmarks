@@ -99,6 +99,13 @@ HDBTMP=$(mktemp -d -p /dev/shm)
         $MYSQL -S $SOCKET -u root -e "DROP DATABASE IF EXISTS ${DBNAME}"
         $MYSQL -S $SOCKET -u root -e "CREATE DATABASE ${DBNAME}"
 
+        # the HammerDB MySQL connector requires a password
+        if [[ ${IS_MYSQL} ]]
+        then
+            $MYSQL -S $SOCKET -u root -e "CREATE USER 'hammerdb'@'localhost' IDENTIFIED BY 'hammerdb'"
+            $MYSQL -S $SOCKET -u root -e "GRANT ALL ON ${DBNAME}.* TO 'hammerdb'@'localhost'"
+        fi
+
         vu4load=$(($(n_cpu) * 2))
         [[ ${vu4load} -gt ${SCALE} ]] && vu4load=${SCALE}
 
@@ -125,8 +132,8 @@ dbset db mysql
 diset connection mysql_host localhost
 diset connection mysql_socket ${SOCKET}
 diset tpcc mysql_dbase ${DBNAME}
-diset tpcc mysql_user root
-diset tpcc mysql_pass null
+diset tpcc mysql_user hammerdb
+diset tpcc mysql_pass hammerdb
 diset tpcc mysql_storage_engine ${ENGINE}
 diset tpcc mysql_count_ware ${SCALE}
 diset tpcc mysql_num_vu ${vu4load}
@@ -228,8 +235,8 @@ dbset db mysql
 diset connection mysql_host localhost
 diset connection mysql_socket ${SOCKET}
 diset tpcc mysql_dbase ${DBNAME}
-diset tpcc mysql_user root
-diset tpcc mysql_pass null
+diset tpcc mysql_user hammerdb
+diset tpcc mysql_pass hammerdb
 diset tpcc mysql_storage_engine ${ENGINE}
 diset tpcc mysql_count_ware ${SCALE}
 diset tpcc mysql_rampup ${RAMPUP_MINUTES}
@@ -284,6 +291,10 @@ vudestroy
     else
         info $(date --utc "+%F %T   cleaning up")
         $MYSQL -S $SOCKET -u root -e "DROP DATABASE IF EXISTS ${DBNAME}"
+        if [[ ${IS_MYSQL} ]]
+        then
+            $MYSQL -S $SOCKET -u root -e "DROP USER 'hammerdb'@'localhost'"
+        fi
     fi
 
 } 2>&1 | tee ${LOGDIRECTORY}/${TEST_NAME}.log
