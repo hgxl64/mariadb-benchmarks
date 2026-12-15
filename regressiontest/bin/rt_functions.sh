@@ -422,6 +422,8 @@ reset_rm_logdir() {
 # extend as needed
 collect_server_stats() {
     local prefix=$1
+    local schema="sbtest"
+    [[ ${DBNAME} ]] && schema=${DBNAME}
 
     $MYSQL -S $SOCKET -u root -e "SHOW GLOBAL VARIABLES" > ${LOGDIRECTORY}/${prefix}_global_variables.txt
     $MYSQL -S $SOCKET -u root -e "SHOW GLOBAL STATUS" > ${LOGDIRECTORY}/${prefix}_global_status.txt
@@ -437,7 +439,7 @@ collect_server_stats() {
            JOIN information_schema.INNODB_SYS_TABLESPACES AS it
              ON it.NAME = CONCAT(t.TABLE_SCHEMA, '/', t.TABLE_NAME)
           WHERE t.ENGINE = 'InnoDB'
-            AND t.TABLE_SCHEMA='sbtest'
+            AND t.TABLE_SCHEMA='${schema}'
         ORDER BY 1" > ${LOGDIRECTORY}/${prefix}_table_sizes.txt
     elif [[ ${IS_MYSQL} ]]
     then
@@ -448,7 +450,7 @@ collect_server_stats() {
            JOIN information_schema.INNODB_TABLESPACES AS it
              ON it.NAME = CONCAT(t.TABLE_SCHEMA, '/', t.TABLE_NAME)
           WHERE t.ENGINE = 'InnoDB'
-            AND t.TABLE_SCHEMA='sbtest'
+            AND t.TABLE_SCHEMA='${schema}'
         ORDER BY 1" > ${LOGDIRECTORY}/${prefix}_table_sizes.txt
     fi
 
