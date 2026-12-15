@@ -11,7 +11,6 @@ config_variable MYSQL            mysql
 config_variable MYSQLD           mysqld
 config_variable MYSQLADMIN       mysqladmin
 config_variable MYSQLD_SAFE      mysqld_safe
-config_variable MYSQL_INSTALL_DB mysql_install_db
 
 config_variable GIT_REPO         git@github.com:mysql/mysql-server.git
 config_variable LOCAL_GIT_REPO   ${HOME}/versioned/MySQL-Server
