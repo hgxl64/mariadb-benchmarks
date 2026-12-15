@@ -50,7 +50,7 @@ while [[ $# > 0 ]] ; do
         --colors)       COLORS="$1"; shift;;
         *) if [[ -d ${arg} ]]
            then
-               RESULTS=(${RESULTS[*]} ${arg})
+               RESULTS+=( ${arg} )
            else
                error "'$arg' is not a directory!"
            fi
@@ -58,7 +58,8 @@ while [[ $# > 0 ]] ; do
     esac
 done
 
-[[ ${TESTS} ]] || error "the TESTS variable is empty, cannot continue!"
+[[ ${RESULTS[0]} ]] || error "no result dir(s) given!"
+[[ ${TESTS} ]] || TESTS=$(find ${RESULTS[0]} -type d -name t_\* -printf "%P ")
 
 debug "RUNHOST = '${RUNHOST}'"
 debug "OUTFILE = '${OUTFILE}'"
@@ -66,7 +67,7 @@ debug "DIRS    = '${RESULTS[*]}'"
 debug "TESTS   = '${TESTS}'"
 
 #creating GNUPLOT file
-plotfile=$(mktemp)
+plotfile=$(mktemp -p .)
 info "creating GNUPLOT script in ${plotfile}"
 
 echo "set terminal pdfcairo size 8, 5 font 'Arial,12' noenhanced
@@ -89,7 +90,7 @@ set colorsequence ${COLORS:-default}
 
 for i in $(seq ${#RESULTS[@]})
 do
-    echo "set style line $i linewidth 2" >> $plotfile
+    echo "set style line $i linewidth 2 pointtype 6" >> $plotfile
 done
 echo >> $plotfile
 
@@ -118,7 +119,7 @@ do
     else
         title="${commit}, ${date}"
     fi
-    echo "    sprintf('${RES}/%s/summary.log', test) using 2:4 with linespoints linestyle ${i} linewidth 2 pointtype 6 title '${title}',\\" >> $plotfile
+    echo "    sprintf('${RES}/%s/summary.log', test) using 2:4 with linespoints linestyle ${i} title '${title}',\\" >> $plotfile
     echo "    '' index 0 using 2:4:1 with labels center offset 1.5, 0.5 notitle,\\" >> $plotfile
 done
 echo >> $plotfile
@@ -128,5 +129,10 @@ echo "}" >> $plotfile
 #creating plot
 gnuplot ${plotfile}
 
-[[ ${KEEP} ]] || rm ${plotfile}
+if [[ ${KEEP} ]]
+then
+    mv ${plotfile} ${OUTFILE%.pdf}.gnuplot
+else
+    rm ${plotfile}
+fi
 
