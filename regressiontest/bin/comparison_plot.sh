@@ -48,6 +48,7 @@ while [[ $# > 0 ]] ; do
         --keep)         KEEP=1;;
         --tag)          PREFER_TAG=1;;
         --colors)       COLORS="$1"; shift;;
+        --grid)         GRID=1;;
         *) if [[ -d ${arg} ]]
            then
                RESULTS+=( ${arg} )
@@ -78,6 +79,7 @@ unset x2tics
 set xlabel 'Throughput [tps]'
 
 set logscale y 2
+set mytics 4
 set ytics border nomirror
 unset y2tics
 set ylabel 'avg Latency [ms]'
@@ -85,8 +87,14 @@ set ylabel 'avg Latency [ms]'
 set key left top
 unset linetype cycle
 set colorsequence ${COLORS:-default}
-
 " >> $plotfile
+
+if [[ ${GRID} ]]
+then
+    echo "set grid ytics mytics linecolor rgb '#000000' linewidth 1 linetype 0"
+    echo "set grid xtics linecolor rgb '#000000' linewidth 1 linetype 0"
+    echo
+fi >> $plotfile
 
 for i in $(seq ${#RESULTS[@]})
 do
@@ -115,7 +123,7 @@ do
         title=$tag
     elif [[ -n ${release} ]]
     then
-        title="${release}, ${DATE}"
+        title="${release}, ${date}"
     else
         title="${commit}, ${date}"
     fi
