@@ -15,5 +15,5 @@ cd /mnt/bigdisk/export
     gcloud storage rsync regressiontest-xfer/ gs://xl-transfer-bucket/regressiontest-xfer/ \
       --recursive --delete-unmatched-destination-objects
     echo "---- end ----"
-} > /var/log/mirror/mirror_to_gcp.log
+} 2>&1 > /var/log/mirror/mirror_to_gcp.log
 
