@@ -6,6 +6,11 @@
 
 set -e
 
+if [ -d /usr/local/google-cloud-sdk ]
+then
+  . /usr/local/google-cloud-sdk/path.bash.inc
+fi
+
 cd /mnt/bigdisk/export
 
 {
